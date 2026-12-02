@@ -2373,6 +2373,9 @@
     else if (p.type === "beheer") html += (window.BEHEER ? window.BEHEER.html() : "");
     else html += renderStart();
     el.innerHTML = html;
+    // Beheer is voor de leerkracht: zonder T-rekeningen, over de volle breedte.
+    var layout = document.getElementById("layout");
+    if (layout) layout.classList.toggle("op-beheer", p.type === "beheer");
     if (p.type === "beheer" && window.BEHEER) window.BEHEER.naRender(el);
   }
 
