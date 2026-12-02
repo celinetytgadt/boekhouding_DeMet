@@ -2011,3 +2011,11 @@ table.relatie-overzicht.controle-relatie-lijnen th:last-child, table.relatie-ove
   -webkit-text-fill-color: #1f1f1f;
   cursor: default;
 }
+
+/* ---------- Beheer ---------- */
+/* Het tabblad Beheer is voor de leerkracht. De T-rekeningen hebben daar geen
+   zin en namen plaats in, waardoor de tabellen rechts afgesneden werden. */
+#layout.op-beheer #tpanel,
+#layout.op-beheer #tpanel-heropen { display: none !important; }
+#layout.op-beheer #pagina-inhoud { max-width: none; }
+#layout.op-beheer .paneel { overflow-x: auto; }
