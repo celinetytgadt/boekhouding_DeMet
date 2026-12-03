@@ -9,8 +9,11 @@
 // Velden per toets:
 //   naam         de titel in het menu én de categorie in de Sheet (Inzendingen,
 //                kolom in Klas, taak in Classroom)
-//   vestigingen  enkel voor deze scholen (codes uit config-koppeling.js).
-//                Andere scholen zien de toets niet. Leeg = voor iedereen.
+//
+// Een toets staat standaard DICHT. De vakexpert zet ze per school open in het
+// tabblad Beheer (instelling "toetsen" in de Sheet van die school). Pas dan
+// verschijnt ze bij de leerlingen van die school, in het menu en bij het
+// indienen.
 //   uitleg       tekst in een kader boven elke opdracht van de toets
 //   relaties     de klanten en leveranciers in de keuzelijst bij 400000/440000
 //   opdrachten   zoals in data-opdrachten.js; "groep" is het tussenkopje in
@@ -22,7 +25,6 @@
 const TOETSEN = [
   {
     naam: "TJZ1",
-    vestigingen: ["SKW"],
     uitleg: "Dit is een toets. Boek elk document zoals je dat in de eindopdracht doet. " +
       "Je boekingen komen niet in je T-rekeningen en hebben niets te maken met je eindopdracht. " +
       "Dien op het einde de categorie TJZ1 in.",

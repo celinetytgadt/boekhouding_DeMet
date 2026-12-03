@@ -832,9 +832,20 @@ function vinkIn(venster, naam) {
   zetInst("welkomsttekst", "Welkom in **Leuven**.\n\nKijk in [de cursus](https://cursus.example/boekhouden) als je vastzit.");
   zetInst("mededeling", "Indienen kan tot vrijdag 17 u.");
   zetInst("cursusUrl", "https://cursus.example/boekhouden");
+  const toetsKeuze = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
+  check("Beheer: TJZ1 staat standaard dicht", !!toetsKeuze && toetsKeuze.value === "nee" && !toetsKeuze.disabled);
+  toetsKeuze.value = "ja";
+  toetsKeuze.dispatchEvent(new w4.Event("change", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 20));
+  check("open: TJZ1 krijgt een taak", [...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
 
   w4.document.querySelector('[data-role="bewaren"]').click();
   await new Promise((r) => setTimeout(r, 120));
+  const rijT = sheets.Instellingen.rijen.find((r) => r[0] === "toetsen");
+  check("Beheer bewaart de open toets in Instellingen", rijT && rijT[1] === "TJZ1", rijT);
+  // Terug dicht voor de rest van de test.
+  sheets.Instellingen.zet(sheets.Instellingen.rijen.indexOf(rijT) + 1, 2, "");
+  omgeving.vergeetInstellingen_();
   check("bewaren gelukt",
     /Bewaard/.test(w4.document.querySelector(".beheer-melding").textContent),
     w4.document.querySelector(".beheer-melding").textContent);
@@ -1304,20 +1315,18 @@ function vinkIn(venster, naam) {
     !wk.document.querySelector(".koppeling-overlay") && /VK05/.test(wk.document.querySelector(".pagina-titel").textContent),
     wk.document.querySelector(".pagina-titel").textContent);
 
-  console.log("\n30. Toets TJZ1: enkel voor SKW, los van het dossier");
+  console.log("\n30. Toets TJZ1: dicht tot de vakexpert ze openzet, los van het dossier");
   const navKoppen = (w) => [...w.document.querySelectorAll(".nav-categorie")].map((n) => n.textContent);
-  check("LEU ziet de toets van SKW niet", navKoppen(wk).indexOf("TJZ1") === -1, navKoppen(wk));
+  check("standaard staat de toets dicht", navKoppen(wk).indexOf("TJZ1") === -1, navKoppen(wk));
   const ind0 = (() => { wk.document.getElementById("btn-indienen").click(); const v = wk.document.querySelector(".koppeling-overlay");
     const ok = ![...v.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"); v.remove(); return ok; })();
   check("en kan ze ook niet indienen", ind0);
-  // Een testkopie waarin de toets voor LEU openstaat (de server hier is LEU).
-  kopieerApp("/tmp/t5", {
-    "js/config-koppeling.js": config([VEST_LEU]),
-    "js/data-klas.js": klas({ LEU: ["Lotte V.", "Youssef B."] }),
-    "apps-script/Code.gs": CODE_GS,
-    "js/data-toets.js": fs.readFileSync(path.join(BRON, "js/data-toets.js"), "utf8").replace('vestigingen: ["SKW"]', 'vestigingen: ["LEU"]'),
-  });
-  const domT = await start("/tmp/t5", "index.html", vooraf);
+  // De vakexpert zet de toets open voor deze school (zoals Beheer doet).
+  const rijToets = sheets.Instellingen.rijen.findIndex((r) => r[0] === "toetsen");
+  check("Code.gs maakt de instelling toetsen aan", rijToets > 0, sheets.Instellingen.rijen.map((r) => r[0]));
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1");
+  omgeving.vergeetInstellingen_();
+  const domT = await start(APP, "index.html", vooraf);
   await new Promise((r) => setTimeout(r, 150));
   const wt = domT.window;
   const koppen = navKoppen(wt);
@@ -1360,6 +1369,8 @@ function vinkIn(venster, naam) {
   if (ja) { ja.click(); await new Promise((r) => setTimeout(r, 60)); }
   const nieuw = sheets.Inzendingen.rijen.slice(rijenVoor);
   check("ingediend met categorie TJZ1", nieuw.some((r) => r[2] === "TJZ1" && r[3] === "TJZ1-01"), nieuw.map((r) => r.slice(1, 4)));
+  sheets.Instellingen.zet(rijToets + 1, 2, "");
+  omgeving.vergeetInstellingen_();
 
   console.log("\n" + (fouten ? fouten + " CONTROLE(S) MISLUKT" : "Alle controles geslaagd."));
   process.exit(fouten ? 1 : 0);

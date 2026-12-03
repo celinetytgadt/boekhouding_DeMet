@@ -154,19 +154,16 @@
     return null;
   }
 
-  // De school die bovenaan gekozen is (LEU, SKW, TW). Zonder koppeling: de
-  // school van de laatste aanmelding in deze browser.
-  function huidigeVestiging() {
-    var api = window.KOPPELING_API;
-    var code = api && api.vestigingCode ? api.vestigingCode() : "";
-    return String(code || opslagPrefix || "").toUpperCase();
+  // Welke toetsen staan open voor de gekozen school? Dat zet de vakexpert
+  // in Beheer (instelling "toetsen": namen gescheiden door een komma). Zolang
+  // de instellingen van de school er niet zijn, staat elke toets dicht.
+  function openToetsen() {
+    var w = window.INSTELLINGEN && window.INSTELLINGEN.toetsen;
+    return String(w || "").split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
   }
 
   function toetsZichtbaar(t) {
-    if (!t) return false;
-    if (!t.vestigingen || !t.vestigingen.length) return true;
-    var code = huidigeVestiging();
-    return t.vestigingen.some(function (v) { return String(v).toUpperCase() === code; });
+    return !!t && openToetsen().indexOf(String(t.naam).toUpperCase()) !== -1;
   }
 
   // Voor koppeling.js: welke toetsen mag deze leerling indienen?
