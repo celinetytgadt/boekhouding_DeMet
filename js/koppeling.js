@@ -848,6 +848,18 @@
     }).length;
     lijst.push(maakCategorie("Resultaatverwerking", resRefs, resGeboekt));
     lijst.push(maakCategorie("Eindbalans", ["EINDBALANS"], Object.keys(st.eindbalans || {}).length ? 1 : 0));
+
+    // De toetsen (js/data-toets.js) die voor deze school openstaan: elk als
+    // eigen categorie, achteraan. Een toets voor een andere school verschijnt
+    // hier niet, en dus ook niet als kolom in het tabblad Klas.
+    var toetsen = typeof window.zichtbareToetsen === "function" ? window.zichtbareToetsen() : [];
+    toetsen.forEach(function (naam) {
+      var items = OPDRACHTEN.filter(function (o) { return o.toets === naam; });
+      if (!items.length) return;
+      var refs = items.map(function (o) { return o.ref; });
+      var geboekt = items.filter(function (o) { var b = st.boekingen[o.ref]; return b && b.geboekt; }).length;
+      lijst.push(maakCategorie(naam, refs, geboekt));
+    });
     return lijst;
   }
 
