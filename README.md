@@ -275,3 +275,21 @@ naamveld staan (voornaam, eventueel met de eerste letter van de achternaam).
 Vestiging + naam bepalen samen de bewaarsleutel in de browser, zodat
 gelijknamige leerlingen van twee scholen op een gedeelde computer niet in
 elkaars werk komen.
+
+## Toetsen onderaan het menu (TJZ1)
+
+`js/data-toets.js` zet toetsen onderaan het menu, net boven *Voor vakexperten*.
+Nu: **TJZ1**, acht stukken van MetWear bv (april 2026), één per soort, met de
+documenten in `documenten/tjz1/`. Een toets:
+
+- is enkel zichtbaar voor de scholen in `vestigingen` (nu enkel `SKW`); andere
+  scholen zien ze niet in het menu en niet in het indienvenster;
+- staat los van het dossier: niet in de T-rekeningen, de saldibalans, Klanten &
+  leveranciers of de voortgangsbalk (naast een toets staan geen T-rekeningen);
+- heeft een eigen lijst klanten en leveranciers;
+- wordt als eigen categorie ingediend (`TJZ1`) en krijgt gewone feedback.
+  Plak de sleutel van de toets onder het tabblad Sleutel van de vestiging voor
+  een automatisch voorstel van beoordeling.
+
+De sleutel en het script dat de documenten maakt, staan bewust niet in deze
+publieke repo.

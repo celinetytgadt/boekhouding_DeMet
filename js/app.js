@@ -128,6 +128,52 @@
   var opslagPrefix = "";
   try { opslagPrefix = localStorage.getItem(PREFIX_KEY) || ""; } catch (e) { opslagPrefix = ""; }
 
+  /* Toetsen (js/data-toets.js): elk stuk van een toets komt in OPDRACHTEN,
+     met als categorie de naam van de toets en het veld "toets". Zo werken
+     de pagina, het redeneerschema, het indienen en de feedback zoals bij elke
+     andere verrichting. Wat bij het dossier zelf hoort (T-rekeningen, saldi-
+     balans, klanten & leveranciers, voortgang) slaat de toetsen over: zie
+     isToets(). Een toets kan beperkt zijn tot enkele scholen. */
+  var TOETS_LIJST = (typeof TOETSEN !== "undefined" && Array.isArray(TOETSEN)) ? TOETSEN : [];
+  TOETS_LIJST.forEach(function (t) {
+    (t.opdrachten || []).forEach(function (o) {
+      var bestaat = OPDRACHTEN.some(function (x) { return x.ref === o.ref; });
+      if (bestaat) return;
+      var kopie = {};
+      Object.keys(o).forEach(function (k) { kopie[k] = o[k]; });
+      kopie.categorie = t.naam;
+      kopie.toets = t.naam;
+      OPDRACHTEN.push(kopie);
+    });
+  });
+
+  function isToets(o) { return !!(o && o.toets); }
+
+  function toetsMetNaam(naam) {
+    for (var i = 0; i < TOETS_LIJST.length; i++) if (TOETS_LIJST[i].naam === naam) return TOETS_LIJST[i];
+    return null;
+  }
+
+  // De school die bovenaan gekozen is (LEU, SKW, TW). Zonder koppeling: de
+  // school van de laatste aanmelding in deze browser.
+  function huidigeVestiging() {
+    var api = window.KOPPELING_API;
+    var code = api && api.vestigingCode ? api.vestigingCode() : "";
+    return String(code || opslagPrefix || "").toUpperCase();
+  }
+
+  function toetsZichtbaar(t) {
+    if (!t) return false;
+    if (!t.vestigingen || !t.vestigingen.length) return true;
+    var code = huidigeVestiging();
+    return t.vestigingen.some(function (v) { return String(v).toUpperCase() === code; });
+  }
+
+  // Voor koppeling.js: welke toetsen mag deze leerling indienen?
+  window.zichtbareToetsen = function () {
+    return TOETS_LIJST.filter(toetsZichtbaar).map(function (t) { return t.naam; });
+  };
+
   function storageKeyVoor(student) {
     return APP_SLEUTEL + "_data_" + (opslagPrefix ? opslagPrefix + "_" : "") + slug(student);
   }
@@ -322,6 +368,8 @@
     var gb = {};
     OPDRACHTEN.forEach(function (o) {
       if (alleenRefs && alleenRefs.indexOf(o.ref) === -1) return;
+      // Een toets staat los van het dossier: niet in de T-rekeningen.
+      if (!alleenRefs && isToets(o)) return;
       var b = state.boekingen[o.ref];
       if (!b || !b.geboekt) return;
       b.rows.forEach(function (row) {
@@ -415,7 +463,7 @@
   // data-opdrachten.js — zo staat er nooit een verouderd afschrift.
   function laatsteDocumentMet(prefix) {
     var kandidaten = OPDRACHTEN.filter(function (o) {
-      return o.doc && String(o.ref).indexOf(prefix) === 0;
+      return o.doc && !isToets(o) && String(o.ref).indexOf(prefix) === 0;
     }).map(function (o) { return o.doc; });
     if (!kandidaten.length) return null;
     kandidaten.sort();
@@ -678,7 +726,12 @@
      dan kiest de leerling uit die lijst in plaats van zelf te typen: geen
      tikfouten meer, en dus geen twee aparte relaties voor dezelfde klant.
      Een lege lijst = het vroegere vrije naamveld. */
-  function vasteRelaties(soort) {
+  function vasteRelaties(soort, ref) {
+    // Een toets heeft haar eigen klanten en leveranciers.
+    var def = null;
+    for (var i = 0; i < OPDRACHTEN.length; i++) if (OPDRACHTEN[i].ref === ref) { def = OPDRACHTEN[i]; break; }
+    var toets = def && def.toets ? toetsMetNaam(def.toets) : null;
+    if (toets && toets.relaties && toets.relaties[soort]) return toets.relaties[soort];
     return (typeof RELATIES !== "undefined" && RELATIES && RELATIES[soort]) || [];
   }
 
@@ -712,7 +765,7 @@
     var rijKlasse = (!geboekt && mist.length && !leeg) ? ' class="rij-onvolledig"' : "";
 
     var relatieHtml = "";
-    var vasteNamen = relatieSoort ? vasteRelaties(relatieSoort) : [];
+    var vasteNamen = relatieSoort ? vasteRelaties(relatieSoort, ref) : [];
     if (relatieSoort && vasteNamen.length) {
       relatieHtml = htmlRelatieSelect(ref, idx, row, relatieSoort, vasteNamen, !(geboekt && !relatieBewerkbaar));
     } else if (relatieSoort) {
@@ -1071,9 +1124,12 @@
     var def = null;
     for (var i = 0; i < OPDRACHTEN.length; i++) { if (OPDRACHTEN[i].ref === ref) { def = OPDRACHTEN[i]; break; } }
     if (!def) return "<p>Opdracht niet gevonden.</p>";
+    var toets = def.toets ? toetsMetNaam(def.toets) : null;
+    if (toets && !toetsZichtbaar(toets)) return "<p>Deze toets staat niet open voor jouw school.</p>";
     var html = htmlBannerNaamOntbreekt();
     html += '<h1 class="pagina-titel">' + escapeAttr(def.titel) + "</h1>";
-    html += '<p class="pagina-subtitel">' + escapeAttr(def.categorie) + "</p>";
+    html += '<p class="pagina-subtitel">' + escapeAttr(def.categorie + (def.groep ? " · " + def.groep : "")) + "</p>";
+    if (toets && toets.uitleg) html += '<div class="toets-uitleg">' + escapeAttr(toets.uitleg) + "</div>";
     html += htmlFeedbackBlok(ref);
 
     if (def.instructie) {
@@ -1311,6 +1367,7 @@
     var nrDoel = soort === "klanten" ? "400000" : "440000";
     var perRelatie = {};
     OPDRACHTEN.forEach(function (o) {
+      if (isToets(o)) return;
       var b = state.boekingen[o.ref];
       if (!b || !b.geboekt) return;
       var betaalstuk = isBetaalstuk(o);
@@ -2237,8 +2294,9 @@
      ======================================================================== */
 
   function voortgang() {
-    var totaal = OPDRACHTEN.length;
-    var klaar = OPDRACHTEN.filter(function (o) {
+    var dossier = OPDRACHTEN.filter(function (o) { return !isToets(o); });
+    var totaal = dossier.length;
+    var klaar = dossier.filter(function (o) {
       return state.boekingen[o.ref] && state.boekingen[o.ref].geboekt;
     }).length;
     return { klaar: klaar, totaal: totaal, percent: totaal ? Math.round((klaar / totaal) * 100) : 0 };
@@ -2338,6 +2396,26 @@
         (s.ref && laatsteBeoordeling(s.ref) ? htmlNavBolletje(s.ref, true) : "") + "</div>";
     });
 
+    // De toetsen: onderaan, net boven "Voor vakexperten", en enkel voor de
+    // scholen waarvoor ze bedoeld zijn.
+    TOETS_LIJST.filter(toetsZichtbaar).forEach(function (t) {
+      var items = OPDRACHTEN.filter(function (o) { return o.toets === t.naam; });
+      if (!items.length) return;
+      html += '<div class="nav-categorie nav-toets">' + escapeAttr(t.naam) + "</div>";
+      var groep = null;
+      items.forEach(function (o) {
+        if (o.groep && o.groep !== groep) {
+          groep = o.groep;
+          html += '<div class="nav-groep">' + escapeAttr(groep) + "</div>";
+        }
+        var geboekt = state.boekingen[o.ref] && state.boekingen[o.ref].geboekt;
+        var actief = uiState.huidigePagina.type === "opdracht" && uiState.huidigePagina.ref === o.ref;
+        html += '<div class="nav-link' + (actief ? " actief" : "") + '" data-page-type="opdracht" data-page-ref="' + escapeAttr(o.ref) + '">' +
+          "<span>" + escapeAttr(o.navLabel || o.ref) + "</span>" +
+          htmlNavBolletje(o.ref, geboekt) + "</div>";
+      });
+    });
+
     // Het beheertabblad voor de vakexperten. Het staat er voor iedereen,
     // maar zonder de expertcode valt er niets te zien: die wordt op de
     // server gecontroleerd.
@@ -2376,6 +2454,10 @@
     // Beheer is voor de leerkracht: zonder T-rekeningen, over de volle breedte.
     var layout = document.getElementById("layout");
     if (layout) layout.classList.toggle("op-beheer", p.type === "beheer");
+    // Een toets heeft niets met de T-rekeningen van het dossier te maken:
+    // die gaan opzij, zodat niemand denkt dat de boeking daar moet staan.
+    var opToets = p.type === "opdracht" && OPDRACHTEN.some(function (o) { return o.ref === p.ref && isToets(o); });
+    if (layout) layout.classList.toggle("op-toets", opToets);
     if (p.type === "beheer" && window.BEHEER) window.BEHEER.naRender(el);
   }
 

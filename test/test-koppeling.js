@@ -1304,6 +1304,63 @@ function vinkIn(venster, naam) {
     !wk.document.querySelector(".koppeling-overlay") && /VK05/.test(wk.document.querySelector(".pagina-titel").textContent),
     wk.document.querySelector(".pagina-titel").textContent);
 
+  console.log("\n30. Toets TJZ1: enkel voor SKW, los van het dossier");
+  const navKoppen = (w) => [...w.document.querySelectorAll(".nav-categorie")].map((n) => n.textContent);
+  check("LEU ziet de toets van SKW niet", navKoppen(wk).indexOf("TJZ1") === -1, navKoppen(wk));
+  const ind0 = (() => { wk.document.getElementById("btn-indienen").click(); const v = wk.document.querySelector(".koppeling-overlay");
+    const ok = ![...v.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"); v.remove(); return ok; })();
+  check("en kan ze ook niet indienen", ind0);
+  // Een testkopie waarin de toets voor LEU openstaat (de server hier is LEU).
+  kopieerApp("/tmp/t5", {
+    "js/config-koppeling.js": config([VEST_LEU]),
+    "js/data-klas.js": klas({ LEU: ["Lotte V.", "Youssef B."] }),
+    "apps-script/Code.gs": CODE_GS,
+    "js/data-toets.js": fs.readFileSync(path.join(BRON, "js/data-toets.js"), "utf8").replace('vestigingen: ["SKW"]', 'vestigingen: ["LEU"]'),
+  });
+  const domT = await start("/tmp/t5", "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  const wt = domT.window;
+  const koppen = navKoppen(wt);
+  check("de toets staat in het menu, net boven Voor vakexperten",
+    koppen.indexOf("TJZ1") !== -1 && koppen.indexOf("TJZ1") === koppen.indexOf("Voor vakexperten") - 1, koppen);
+  check("met tussenkopjes Aankopen en Verkopen",
+    [...wt.document.querySelectorAll(".nav-groep")].map((n) => n.textContent).join(",") === "Aankopen,Verkopen");
+  check("acht stukken", wt.document.querySelectorAll('.nav-link[data-page-ref^="TJZ1-"]').length === 8);
+  const voortgangVoor = wt.document.getElementById("voortgang-tekst").textContent;
+  [...wt.document.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-01").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("het document van de toets staat erbij",
+    !!wt.document.querySelector('img[src="documenten/tjz1/TJZ1-01.png"]'));
+  check("geen T-rekeningen naast een toets", wt.document.getElementById("layout").classList.contains("op-toets"));
+  check("uitleg boven de toets", /Dit is een toets/.test((wt.document.querySelector(".toets-uitleg") || {}).textContent || ""));
+  const stT = wt.APP.getState();
+  stT.boekingen["TJZ1-01"] = { geboekt: true, rows: [
+    { bedrag: "10.000", rekening: "604000", dc: "D", relatie: "" }, { bedrag: "1.000", rekening: "604020", dc: "C", relatie: "" },
+    { bedrag: "1.890", rekening: "411100", dc: "D", relatie: "" }, { bedrag: "200", rekening: "418000", dc: "D", relatie: "" },
+    { bedrag: "11.090", rekening: "440000", dc: "C", relatie: "Textura nv" }] };
+  wt.APP.saveState();
+  wt.APP.renderAlles();
+  const selT = wt.document.querySelector('select.relatie-select[data-scope="TJZ1-01"]');
+  check("leveranciers van de toets in de keuzelijst", !!selT && [...selT.options].some((o) => o.value === "Winkelbouw Peeters nv"));
+  check("de toets telt niet mee in de voortgang", wt.document.getElementById("voortgang-tekst").textContent === voortgangVoor,
+    [voortgangVoor, wt.document.getElementById("voortgang-tekst").textContent]);
+  [...wt.document.querySelectorAll(".nav-top-item")].find((n) => n.dataset.pageType === "saldibalans").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("en staat niet in de saldibalans", !/418000/.test(wt.document.getElementById("pagina-inhoud").textContent) &&
+    !/TJZ1/.test(wt.document.getElementById("tpanel").textContent));
+  wt.document.getElementById("btn-indienen").click();
+  await new Promise((r) => setTimeout(r, 30));
+  const vT = wt.document.querySelector(".koppeling-overlay");
+  check("TJZ1 staat in het indienvenster", [...vT.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"));
+  const rijenVoor = sheets.Inzendingen.rijen.length;
+  vinkIn(vT, "TJZ1");
+  vT.querySelector("#btn-indienen-bevestig").click();
+  await new Promise((r) => setTimeout(r, 60));
+  const ja = wt.document.querySelector('[data-role="bevestig-ja"]');
+  if (ja) { ja.click(); await new Promise((r) => setTimeout(r, 60)); }
+  const nieuw = sheets.Inzendingen.rijen.slice(rijenVoor);
+  check("ingediend met categorie TJZ1", nieuw.some((r) => r[2] === "TJZ1" && r[3] === "TJZ1-01"), nieuw.map((r) => r.slice(1, 4)));
+
   console.log("\n" + (fouten ? fouten + " CONTROLE(S) MISLUKT" : "Alle controles geslaagd."));
   process.exit(fouten ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
