@@ -282,8 +282,10 @@ elkaars werk komen.
 Nu: **TJZ1**, acht stukken van MetWear bv (april 2026), één per soort, met de
 documenten in `documenten/tjz1/`. Een toets:
 
-- is enkel zichtbaar voor de scholen in `vestigingen` (nu enkel `SKW`); andere
-  scholen zien ze niet in het menu en niet in het indienvenster;
+- staat standaard dicht. De vakexpert zet ze per school open (en weer dicht)
+  in het tabblad **Beheer**, onder *Toetsen* (instelling `toetsen` in de Sheet).
+  Pas dan zien de leerlingen van die school ze in het menu en bij het indienen.
+  Daarvoor is de Code.gs van 3 december 2026 nodig;
 - staat los van het dossier: niet in de T-rekeningen, de saldibalans, Klanten &
   leveranciers of de voortgangsbalk (naast een toets staan geen T-rekeningen);
 - heeft een eigen lijst klanten en leveranciers;

@@ -2043,3 +2043,4 @@ table.relatie-overzicht.controle-relatie-lijnen th:last-child, table.relatie-ove
   background: #e9eaf7;
   border-radius: 4px;
 }
+.beheer-melding.fout { color: #a61e1e; }

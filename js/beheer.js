@@ -129,14 +129,8 @@
     var voor = (api() && api().categoriePrefix) || "";
     var lijst = (typeof CATEGORIE_VOLGORDE !== "undefined" ? CATEGORIE_VOLGORDE : []).map(function (c) { return voor + c; });
     lijst.push(voor + SAMEN);
-    // Toetsen (js/data-toets.js) voor deze school krijgen ook een taak.
-    if (!voor && typeof TOETSEN !== "undefined" && Array.isArray(TOETSEN)) {
-      TOETSEN.forEach(function (t) {
-        var voorDezeSchool = !t.vestigingen || !t.vestigingen.length ||
-          t.vestigingen.some(function (v) { return String(v).toUpperCase() === String(school).toUpperCase(); });
-        if (voorDezeSchool) lijst.push(t.naam);
-      });
-    }
+    // Een toets die voor deze school openstaat, krijgt ook een taak.
+    if (!voor) toetsLijst().forEach(function (t) { if (toetsOpen(t.naam)) lijst.push(t.naam); });
     model.taken.forEach(function (t) {
       if (lijst.indexOf(t.categorie) === -1) lijst.push(t.categorie);
     });
@@ -292,6 +286,49 @@
       "</div>";
   }
 
+  /* ---------- Toetsen (js/data-toets.js) ----------
+     Elke toets staat standaard dicht. Hier zet de vakexpert ze per school
+     open (instelling "toetsen": de open toetsen, gescheiden door een komma). */
+  function toetsLijst() {
+    return (typeof TOETSEN !== "undefined" && Array.isArray(TOETSEN)) ? TOETSEN : [];
+  }
+  function openToetsen() {
+    return String(model.instellingen.toetsen || "").split(/[,;\s]+/)
+      .map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function toetsOpen(naam) {
+    return openToetsen().some(function (x) { return x.toUpperCase() === String(naam).toUpperCase(); });
+  }
+  function zetToets(naam, open) {
+    var lijst = openToetsen().filter(function (x) { return x.toUpperCase() !== String(naam).toUpperCase(); });
+    if (open) lijst.push(naam);
+    model.instellingen.toetsen = lijst.join(",");
+  }
+
+  function htmlToetsen() {
+    var lijst = toetsLijst();
+    if (!lijst.length) return "";
+    // Een oude Code.gs kent de instelling nog niet en stuurt ze dus niet mee.
+    var scriptOud = !Object.prototype.hasOwnProperty.call(model.instellingen, "toetsen");
+    var html = '<div class="paneel"><h2>Toetsen</h2>';
+    if (scriptOud) {
+      html += '<p class="beheer-melding fout">Het script van deze school kent de toetsen nog niet. Plak eerst de nieuwe ' +
+        "<em>Code.gs</em> in de Sheet en kies <em>Implementaties beheren → nieuwe versie</em>. Tot dan blijft elke toets dicht.</p>";
+    }
+    lijst.forEach(function (t) {
+      var open = toetsOpen(t.naam);
+      html += '<label class="beheer-veld"><span class="beheer-label">' + esc(t.naam) + "</span>" +
+        '<select data-role="toets" data-naam="' + esc(t.naam) + '"' + (scriptOud ? " disabled" : "") + ">" +
+        '<option value="nee"' + (open ? "" : " selected") + ">dicht: de leerlingen zien de toets niet</option>" +
+        '<option value="ja"' + (open ? " selected" : "") + ">open: de leerlingen van deze school zien de toets</option>" +
+        "</select></label>";
+    });
+    html += '<span class="beheer-uitleg">Een toets staat standaard dicht. Zet ze open als de toets begint, en daarna weer dicht. ' +
+      "Dat geldt enkel voor deze school. Het werk en de inzendingen van de leerlingen blijven altijd bewaard. " +
+      "Vergeet niet onderaan op <em>Bewaren</em> te klikken.</span></div>";
+    return html;
+  }
+
   /* Het oefendossier Fietsatelier Noor (noor.html) aan of uit voor deze
      school. Leeg in de Sheet telt als ja. */
   function htmlOefendossier() {
@@ -316,7 +353,7 @@
       '<div class="paneel">' + htmlSchoolKeuze() +
       '<p class="keuze-nota">Een andere school kiezen zet dit tabblad op slot; je geeft dan de expertcode van die vestiging in. ' +
       "Wat niet bewaard is, gaat verloren.</p></div>" +
-      htmlOefendossier() + htmlKlas() + htmlTaken() + htmlTeksten() +
+      htmlToetsen() + htmlOefendossier() + htmlKlas() + htmlTaken() + htmlTeksten() +
       '<div class="paneel beheer-voet">' +
       '<button type="button" class="btn-primair" data-role="bewaren"' + (bezig ? " disabled" : "") + ">" +
       (bezig ? "Bezig met bewaren…" : "Bewaren") + "</button> " +
@@ -537,6 +574,7 @@
         if (!opBeheerpagina()) return;
         var t = e.target;
         if (t.dataset && t.dataset.role === "beheer-school") { wisselSchool(t.value); return; }
+        if (t.dataset && t.dataset.role === "toets") { zetToets(t.dataset.naam, t.value === "ja"); herteken(); return; }
         if (t.tagName === "SELECT" && t.dataset && t.dataset.role === "inst") {
           model.instellingen[t.dataset.sleutel] = t.value;
           // Bij nee meteen alles van Noor van het scherm halen (en bij ja terug).
