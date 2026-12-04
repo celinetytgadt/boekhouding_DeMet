@@ -1332,8 +1332,7 @@ function vinkIn(venster, naam) {
   const koppen = navKoppen(wt);
   check("de toets staat in het menu, net boven Voor vakexperten",
     koppen.indexOf("TJZ1") !== -1 && koppen.indexOf("TJZ1") === koppen.indexOf("Voor vakexperten") - 1, koppen);
-  check("met tussenkopjes Aankopen en Verkopen",
-    [...wt.document.querySelectorAll(".nav-groep")].map((n) => n.textContent).join(",") === "Aankopen,Verkopen");
+  check("zonder tussenkopjes Aankopen en Verkopen", !wt.document.querySelector(".nav-groep"));
   check("acht stukken", wt.document.querySelectorAll('.nav-link[data-page-ref^="TJZ1-"]').length === 8);
   const voortgangVoor = wt.document.getElementById("voortgang-tekst").textContent;
   [...wt.document.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-01").click();
