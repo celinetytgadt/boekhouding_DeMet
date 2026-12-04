@@ -1341,7 +1341,8 @@ function vinkIn(venster, naam) {
   check("het document van de toets staat erbij",
     !!wt.document.querySelector('img[src="documenten/tjz1/TJZ1-01.png"]'));
   check("geen T-rekeningen naast een toets", wt.document.getElementById("layout").classList.contains("op-toets"));
-  check("uitleg boven de toets", /Dit is een toets/.test((wt.document.querySelector(".toets-uitleg") || {}).textContent || ""));
+  check("geen uitlegkader boven de toets", !wt.document.querySelector(".toets-uitleg"));
+  check("menu noemt de documenten DOC 1, DOC 2 …", /DOC 1/.test(wt.document.getElementById("nav-links").textContent));
   const stT = wt.APP.getState();
   stT.boekingen["TJZ1-01"] = { geboekt: true, rows: [
     { bedrag: "10.000", rekening: "604000", dc: "D", relatie: "" }, { bedrag: "1.000", rekening: "604020", dc: "C", relatie: "" },
