@@ -166,6 +166,12 @@
     return !!t && openToetsen().indexOf(String(t.naam).toUpperCase()) !== -1;
   }
 
+  // Staat er een toets open voor deze school, dan is de app in toetsmodus:
+  // de leerling ziet enkel de toets (menu, pagina's en indienen). De rest
+  // van het dossier komt terug zodra de vakexpert de toets dichtzet.
+  function toetsModus() { return TOETS_LIJST.some(toetsZichtbaar); }
+  window.toetsModus = toetsModus;
+
   // Voor koppeling.js: welke toetsen mag deze leerling indienen?
   window.zichtbareToetsen = function () {
     return TOETS_LIJST.filter(toetsZichtbaar).map(function (t) { return t.naam; });
@@ -2344,54 +2350,57 @@
     var el = document.getElementById("nav-links");
     if (!el) return;
     var html = "";
+    var enkelToets = toetsModus();
 
-    html += '<div class="nav-top-item' + (uiState.huidigePagina.type === "start" ? " actief" : "") + '" data-page-type="start">Start</div>';
-    html += '<div class="nav-top-item' + (uiState.huidigePagina.type === "saldibalans" ? " actief" : "") + '" data-page-type="saldibalans">Proef- en saldibalans</div>';
+    if (!enkelToets) {
+      html += '<div class="nav-top-item' + (uiState.huidigePagina.type === "start" ? " actief" : "") + '" data-page-type="start">Start</div>';
+      html += '<div class="nav-top-item' + (uiState.huidigePagina.type === "saldibalans" ? " actief" : "") + '" data-page-type="saldibalans">Proef- en saldibalans</div>';
 
-    CATEGORIE_VOLGORDE.forEach(function (cat) {
-      var items = OPDRACHTEN.filter(function (o) { return o.categorie === cat && !o.verborgenInNav; });
-      if (!items.length) return;
-      html += '<div class="nav-categorie">' + escapeAttr(cat) + "</div>";
-      items.forEach(function (o) {
-        var geboekt = state.boekingen[o.ref] && state.boekingen[o.ref].geboekt;
-        var actief = uiState.huidigePagina.type === "opdracht" && uiState.huidigePagina.ref === o.ref;
-        html += '<div class="nav-link' + (actief ? " actief" : "") + '" data-page-type="opdracht" data-page-ref="' + escapeAttr(o.ref) + '">' +
-          "<span>" + escapeAttr(o.navLabel || o.ref) + "</span>" +
-          htmlNavBolletje(o.ref, geboekt) + "</div>";
+      CATEGORIE_VOLGORDE.forEach(function (cat) {
+        var items = OPDRACHTEN.filter(function (o) { return o.categorie === cat && !o.verborgenInNav; });
+        if (!items.length) return;
+        html += '<div class="nav-categorie">' + escapeAttr(cat) + "</div>";
+        items.forEach(function (o) {
+          var geboekt = state.boekingen[o.ref] && state.boekingen[o.ref].geboekt;
+          var actief = uiState.huidigePagina.type === "opdracht" && uiState.huidigePagina.ref === o.ref;
+          html += '<div class="nav-link' + (actief ? " actief" : "") + '" data-page-type="opdracht" data-page-ref="' + escapeAttr(o.ref) + '">' +
+            "<span>" + escapeAttr(o.navLabel || o.ref) + "</span>" +
+            htmlNavBolletje(o.ref, geboekt) + "</div>";
+        });
+
+        // Klanten & leveranciers hoort bij de financiële verrichtingen: pas
+        // daar is er iets af te punten, en de controles erover staan in
+        // dezelfde categorie.
+        if (cat === CATEGORIE_RELATIES) {
+          var actiefRel = uiState.huidigePagina.type === "relaties";
+          html += '<div class="nav-link nav-extra' + (actiefRel ? " actief" : "") + '" data-page-type="relaties">' +
+            "<span>Klanten &amp; leveranciers</span></div>";
+        }
+
+        if (categorieHeeftControle(cat)) {
+          var stand = controleStand(cat);
+          var actiefC = uiState.huidigePagina.type === "controle" && uiState.huidigePagina.cat === cat;
+          html += '<div class="nav-link nav-controle' + (actiefC ? " actief" : "") + '" data-page-type="controle" data-page-cat="' + escapeAttr(cat) + '">' +
+            "<span>✓ Controle</span>" +
+            (stand.totaal
+              ? '<span class="nav-controle-stand' + (stand.ok ? " af" : "") + '">' + stand.af + "/" + stand.totaal + "</span>"
+              : "") +
+            "</div>";
+        }
       });
 
-      // Klanten & leveranciers hoort bij de financiële verrichtingen: pas
-      // daar is er iets af te punten, en de controles erover staan in
-      // dezelfde categorie.
-      if (cat === CATEGORIE_RELATIES) {
-        var actiefRel = uiState.huidigePagina.type === "relaties";
-        html += '<div class="nav-link nav-extra' + (actiefRel ? " actief" : "") + '" data-page-type="relaties">' +
-          "<span>Klanten &amp; leveranciers</span></div>";
-      }
-
-      if (categorieHeeftControle(cat)) {
-        var stand = controleStand(cat);
-        var actiefC = uiState.huidigePagina.type === "controle" && uiState.huidigePagina.cat === cat;
-        html += '<div class="nav-link nav-controle' + (actiefC ? " actief" : "") + '" data-page-type="controle" data-page-cat="' + escapeAttr(cat) + '">' +
-          "<span>✓ Controle</span>" +
-          (stand.totaal
-            ? '<span class="nav-controle-stand' + (stand.ok ? " af" : "") + '">' + stand.af + "/" + stand.totaal + "</span>"
-            : "") +
-          "</div>";
-      }
-    });
-
-    html += '<div class="nav-categorie">Afsluiten</div>';
-    var slot = [
-      { type: "controles", label: "Eindcontrole", ref: null },
-      { type: "resultaat", label: "Resultaatverwerking", ref: "RESULTAATVERWERKING" },
-      { type: "eindbalans", label: "Eindbalans", ref: "EINDBALANS" },
-    ];
-    slot.forEach(function (s) {
-      html += '<div class="nav-top-item' + (uiState.huidigePagina.type === s.type ? " actief" : "") + '" data-page-type="' + s.type + '">' +
-        "<span>" + s.label + "</span>" +
-        (s.ref && laatsteBeoordeling(s.ref) ? htmlNavBolletje(s.ref, true) : "") + "</div>";
-    });
+      html += '<div class="nav-categorie">Afsluiten</div>';
+      var slot = [
+        { type: "controles", label: "Eindcontrole", ref: null },
+        { type: "resultaat", label: "Resultaatverwerking", ref: "RESULTAATVERWERKING" },
+        { type: "eindbalans", label: "Eindbalans", ref: "EINDBALANS" },
+      ];
+      slot.forEach(function (s) {
+        html += '<div class="nav-top-item' + (uiState.huidigePagina.type === s.type ? " actief" : "") + '" data-page-type="' + s.type + '">' +
+          "<span>" + s.label + "</span>" +
+          (s.ref && laatsteBeoordeling(s.ref) ? htmlNavBolletje(s.ref, true) : "") + "</div>";
+      });
+    }
 
     // De toetsen: onderaan, net boven "Voor vakexperten", en enkel voor de
     // scholen waarvoor ze bedoeld zijn.
@@ -2433,6 +2442,15 @@
     var el = document.getElementById("pagina-inhoud");
     if (!el) return;
     var p = uiState.huidigePagina;
+    // In toetsmodus bestaat enkel de toets (en Beheer voor de vakexpert):
+    // elke andere pagina wordt het eerste document van de toets.
+    var modus = toetsModus();
+    document.body.classList.toggle("toets-modus", modus);
+    if (modus && p.type !== "beheer" &&
+        !(p.type === "opdracht" && OPDRACHTEN.some(function (o) { return o.ref === p.ref && isToets(o) && toetsZichtbaar(toetsMetNaam(o.toets)); }))) {
+      var eerste = OPDRACHTEN.filter(function (o) { return isToets(o) && toetsZichtbaar(toetsMetNaam(o.toets)); })[0];
+      if (eerste) p = uiState.huidigePagina = { type: "opdracht", ref: eerste.ref };
+    }
     var html = htmlMededeling();
     if (p.type === "start") html += renderStart();
     else if (p.type === "saldibalans") html += renderSaldibalans();

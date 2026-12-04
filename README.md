@@ -292,6 +292,10 @@ documenten in `documenten/tjz1/`. Een toets:
 - wordt als eigen categorie ingediend (`TJZ1`) en krijgt gewone feedback.
   Plak de sleutel van de toets onder het tabblad Sleutel van de vestiging voor
   een automatisch voorstel van beoordeling.
+- Zolang een toets openstaat voor een school, is de app daar in **toetsmodus**:
+  de leerlingen zien enkel de toets (menu, pagina's en indienen), zonder
+  voortgangsbalk, T-rekeningen of cursuslink. Zet de toets weer dicht en het
+  hele dossier is terug.
 
 De sleutel en het script dat de documenten maakt, staan bewust niet in deze
 publieke repo.
