@@ -1330,8 +1330,11 @@ function vinkIn(venster, naam) {
   await new Promise((r) => setTimeout(r, 150));
   const wt = domT.window;
   const koppen = navKoppen(wt);
-  check("de toets staat in het menu, net boven Voor vakexperten",
-    koppen.indexOf("TJZ1") !== -1 && koppen.indexOf("TJZ1") === koppen.indexOf("Voor vakexperten") - 1, koppen);
+  check("toetsmodus: het menu toont enkel de toets en Voor vakexperten", koppen.join("|") === "TJZ1|Voor vakexperten", koppen);
+  check("toetsmodus: geen Start, saldibalans of afsluiten",
+    ![...wt.document.querySelectorAll(".nav-top-item")].some((n) => ["start", "saldibalans", "controles", "eindbalans"].indexOf(n.dataset.pageType) !== -1));
+  check("toetsmodus: de app opent op DOC 1", !!wt.document.querySelector('.nav-link.actief[data-page-ref="TJZ1-01"]'));
+  check("toetsmodus: geen voortgangsbalk", wt.document.body.classList.contains("toets-modus"));
   check("zonder tussenkopjes Aankopen en Verkopen", !wt.document.querySelector(".nav-groep"));
   check("acht stukken", wt.document.querySelectorAll('.nav-link[data-page-ref^="TJZ1-"]').length === 8);
   const voortgangVoor = wt.document.getElementById("voortgang-tekst").textContent;
@@ -1353,14 +1356,13 @@ function vinkIn(venster, naam) {
   check("leveranciers van de toets in de keuzelijst", !!selT && [...selT.options].some((o) => o.value === "Winkelbouw Peeters nv"));
   check("de toets telt niet mee in de voortgang", wt.document.getElementById("voortgang-tekst").textContent === voortgangVoor,
     [voortgangVoor, wt.document.getElementById("voortgang-tekst").textContent]);
-  [...wt.document.querySelectorAll(".nav-top-item")].find((n) => n.dataset.pageType === "saldibalans").click();
-  await new Promise((r) => setTimeout(r, 30));
-  check("en staat niet in de saldibalans", !/418000/.test(wt.document.getElementById("pagina-inhoud").textContent) &&
-    !/TJZ1/.test(wt.document.getElementById("tpanel").textContent));
+  check("en staat niet in de T-rekeningen", !/TJZ1/.test(wt.document.getElementById("tpanel").textContent));
   wt.document.getElementById("btn-indienen").click();
   await new Promise((r) => setTimeout(r, 30));
   const vT = wt.document.querySelector(".koppeling-overlay");
-  check("TJZ1 staat in het indienvenster", [...vT.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"));
+  check("toetsmodus: enkel TJZ1 staat in het indienvenster",
+    [...new Set([...vT.querySelectorAll("[data-cat]")].map((x) => x.dataset.cat))].join(",") === "TJZ1",
+    [...vT.querySelectorAll("[data-cat]")].map((x) => x.dataset.cat));
   const rijenVoor = sheets.Inzendingen.rijen.length;
   vinkIn(vT, "TJZ1");
   vT.querySelector("#btn-indienen-bevestig").click();
