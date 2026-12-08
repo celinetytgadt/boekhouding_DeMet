@@ -833,9 +833,18 @@ function vinkIn(venster, naam) {
   zetInst("mededeling", "Indienen kan tot vrijdag 17 u.");
   zetInst("cursusUrl", "https://cursus.example/boekhouden");
   const toetsKeuze = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
-  check("Beheer: TJZ1 staat standaard dicht", !!toetsKeuze && toetsKeuze.value === "nee" && !toetsKeuze.disabled);
-  toetsKeuze.value = "ja";
+  check("Beheer: TJZ1 staat standaard dicht", !!toetsKeuze && toetsKeuze.value === "dicht" && !toetsKeuze.disabled);
+  check("Beheer: drie standen (dicht, zichtbaar, open)",
+    [...toetsKeuze.options].map((o) => o.value).join(",") === "dicht,bekijken,open");
+  toetsKeuze.value = "bekijken";
   toetsKeuze.dispatchEvent(new w4.Event("change", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 20));
+  check("zichtbaar: TJZ1 krijgt nog geen taak", ![...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
+  check("zichtbaar: de keuze blijft staan na hertekenen",
+    w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]').value === "bekijken");
+  const toetsKeuze2 = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
+  toetsKeuze2.value = "open";
+  toetsKeuze2.dispatchEvent(new w4.Event("change", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 20));
   check("open: TJZ1 krijgt een taak", [...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
 
@@ -1371,6 +1380,36 @@ function vinkIn(venster, naam) {
   if (ja) { ja.click(); await new Promise((r) => setTimeout(r, 60)); }
   const nieuw = sheets.Inzendingen.rijen.slice(rijenVoor);
   check("ingediend met categorie TJZ1", nieuw.some((r) => r[2] === "TJZ1" && r[3] === "TJZ1-01"), nieuw.map((r) => r.slice(1, 4)));
+  sheets.Instellingen.zet(rijToets + 1, 2, "");
+  omgeving.vergeetInstellingen_();
+
+  console.log("\n31. Toets TJZ1 zichtbaar: bekijken mag, invullen en indienen niet");
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1:bekijken");
+  omgeving.vergeetInstellingen_();
+  const domZ = await start(APP, "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  const wz = domZ.window;
+  const koppenZ = navKoppen(wz);
+  check("geen toetsmodus: het dossier blijft in het menu", !wz.document.body.classList.contains("toets-modus") &&
+    [...wz.document.querySelectorAll(".nav-top-item")].some((n) => n.dataset.pageType === "start"), koppenZ);
+  check("de toets staat in het menu met 'bekijken'", koppenZ.some((k) => /^TJZ1/.test(k) && /bekijken/.test(k)), koppenZ);
+  [...wz.document.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-02").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("het document is te zien", !!wz.document.querySelector('img[src="documenten/tjz1/TJZ1-02.png"]'));
+  check("melding: bekijken, maar nog niet invullen",
+    /bekijken, maar nog niet invullen/.test((wz.document.querySelector(".toets-alleen-lezen-melding") || {}).textContent || ""));
+  const fsZ = wz.document.querySelector("fieldset.alleen-lezen");
+  check("het redeneerschema staat uit", !!fsZ && fsZ.disabled && !!fsZ.querySelector('[data-field="bedrag"]'));
+  const voorZ = JSON.stringify(wz.APP.getState().boekingen["TJZ1-02"] || null);
+  const knopZ = fsZ.querySelector('[data-role="rij-toevoegen"]');
+  if (knopZ) knopZ.dispatchEvent(new wz.MouseEvent("click", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 20));
+  check("een klik op '+ rij' doet niets", JSON.stringify(wz.APP.getState().boekingen["TJZ1-02"] || null) === voorZ);
+  wz.document.getElementById("btn-indienen").click();
+  await new Promise((r) => setTimeout(r, 30));
+  const vZ = wz.document.querySelector(".koppeling-overlay");
+  check("TJZ1 staat niet in het indienvenster", !!vZ && ![...vZ.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"));
+  if (vZ) vZ.remove();
   sheets.Instellingen.zet(rijToets + 1, 2, "");
   omgeving.vergeetInstellingen_();
 

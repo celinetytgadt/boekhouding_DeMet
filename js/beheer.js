@@ -296,12 +296,23 @@
     return String(model.instellingen.toetsen || "").split(/[,;\s]+/)
       .map(function (x) { return x.trim(); }).filter(Boolean);
   }
-  function toetsOpen(naam) {
-    return openToetsen().some(function (x) { return x.toUpperCase() === String(naam).toUpperCase(); });
+  // De stand van een toets voor deze school: "dicht", "bekijken" (zichtbaar,
+  // maar niets in te vullen of in te dienen) of "open". In de instelling
+  // staat een toets die enkel te bekijken is als "TJZ1:bekijken".
+  function toetsStand(naam) {
+    var stand = "dicht";
+    openToetsen().forEach(function (x) {
+      var delen = x.split(":");
+      if (delen[0].toUpperCase() !== String(naam).toUpperCase()) return;
+      stand = (delen[1] || "").toLowerCase() === "bekijken" ? "bekijken" : "open";
+    });
+    return stand;
   }
-  function zetToets(naam, open) {
-    var lijst = openToetsen().filter(function (x) { return x.toUpperCase() !== String(naam).toUpperCase(); });
-    if (open) lijst.push(naam);
+  function toetsOpen(naam) { return toetsStand(naam) === "open"; }
+  function zetToets(naam, stand) {
+    var lijst = openToetsen().filter(function (x) { return x.split(":")[0].toUpperCase() !== String(naam).toUpperCase(); });
+    if (stand === "open") lijst.push(naam);
+    else if (stand === "bekijken") lijst.push(naam + ":bekijken");
     model.instellingen.toetsen = lijst.join(",");
   }
 
@@ -316,14 +327,16 @@
         "<em>Code.gs</em> in de Sheet en kies <em>Implementaties beheren → nieuwe versie</em>. Tot dan blijft elke toets dicht.</p>";
     }
     lijst.forEach(function (t) {
-      var open = toetsOpen(t.naam);
+      var stand = toetsStand(t.naam);
       html += '<label class="beheer-veld"><span class="beheer-label">' + esc(t.naam) + "</span>" +
         '<select data-role="toets" data-naam="' + esc(t.naam) + '"' + (scriptOud ? " disabled" : "") + ">" +
-        '<option value="nee"' + (open ? "" : " selected") + ">dicht: de leerlingen zien de toets niet</option>" +
-        '<option value="ja"' + (open ? " selected" : "") + ">open: de leerlingen van deze school zien de toets</option>" +
+        '<option value="dicht"' + (stand === "dicht" ? " selected" : "") + ">dicht: de leerlingen zien de toets niet</option>" +
+        '<option value="bekijken"' + (stand === "bekijken" ? " selected" : "") + ">zichtbaar: de leerlingen kunnen de toets bekijken, maar nog niet invullen</option>" +
+        '<option value="open"' + (stand === "open" ? " selected" : "") + ">open: de leerlingen maken de toets (enkel de toets is zichtbaar)</option>" +
         "</select></label>";
     });
-    html += '<span class="beheer-uitleg">Een toets staat standaard dicht. Zet ze open als de toets begint, en daarna weer dicht. ' +
+    html += '<span class="beheer-uitleg">Een toets staat standaard dicht. Met <em>zichtbaar</em> kunnen de leerlingen de documenten en de opgave al inkijken, ' +
+      "naast hun gewone dossier. Zet ze open als de toets begint, en daarna weer dicht. " +
       "Dat geldt enkel voor deze school. Het werk en de inzendingen van de leerlingen blijven altijd bewaard. " +
       "Vergeet niet onderaan op <em>Bewaren</em> te klikken.</span></div>";
     return html;
@@ -574,7 +587,7 @@
         if (!opBeheerpagina()) return;
         var t = e.target;
         if (t.dataset && t.dataset.role === "beheer-school") { wisselSchool(t.value); return; }
-        if (t.dataset && t.dataset.role === "toets") { zetToets(t.dataset.naam, t.value === "ja"); herteken(); return; }
+        if (t.dataset && t.dataset.role === "toets") { zetToets(t.dataset.naam, t.value); herteken(); return; }
         if (t.tagName === "SELECT" && t.dataset && t.dataset.role === "inst") {
           model.instellingen[t.dataset.sleutel] = t.value;
           // Bij nee meteen alles van Noor van het scherm halen (en bij ja terug).
