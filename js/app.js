@@ -159,7 +159,7 @@
   // de instellingen van de school er niet zijn, staat elke toets dicht.
   function openToetsen() {
     var w = window.INSTELLINGEN && window.INSTELLINGEN.toetsen;
-    return String(w || "").split(/[,;\s]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+    return String(w || "").split(/[,;]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
   }
 
   // De stand van een toets voor deze school: "dicht", "bekijken" of "open".
@@ -168,9 +168,17 @@
   function toetsStand(t) {
     if (!t) return "dicht";
     var stand = "dicht";
+    var naam = String(t.naam).toUpperCase();
+    var ik = normaliseerNaam(state && state.student);
     openToetsen().forEach(function (x) {
+      // "TJZ1+Mila": deze leerling mag de toets al invullen.
+      var plus = x.indexOf("+");
+      if (plus !== -1) {
+        if (x.slice(0, plus) === naam && ik && normaliseerNaam(x.slice(plus + 1)) === ik) stand = "open";
+        return;
+      }
       var delen = x.split(":");
-      if (delen[0] !== String(t.naam).toUpperCase()) return;
+      if (delen[0] !== naam || stand === "open") return;
       stand = delen[1] === "BEKIJKEN" ? "bekijken" : "open";
     });
     return stand;

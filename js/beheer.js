@@ -130,7 +130,7 @@
     var lijst = (typeof CATEGORIE_VOLGORDE !== "undefined" ? CATEGORIE_VOLGORDE : []).map(function (c) { return voor + c; });
     lijst.push(voor + SAMEN);
     // Een toets die voor deze school openstaat, krijgt ook een taak.
-    if (!voor) toetsLijst().forEach(function (t) { if (toetsOpen(t.naam)) lijst.push(t.naam); });
+    if (!voor) toetsLijst().forEach(function (t) { if (toetsOpen(t.naam) || toetsLeerlingen(t.naam).length) lijst.push(t.naam); });
     model.taken.forEach(function (t) {
       if (lijst.indexOf(t.categorie) === -1) lijst.push(t.categorie);
     });
@@ -293,8 +293,23 @@
     return (typeof TOETSEN !== "undefined" && Array.isArray(TOETSEN)) ? TOETSEN : [];
   }
   function openToetsen() {
-    return String(model.instellingen.toetsen || "").split(/[,;\s]+/)
+    return String(model.instellingen.toetsen || "").split(/[,;]+/)
       .map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  // "TJZ1+Mila": deze leerling mag de toets al invullen, ook als ze voor de
+  // rest van de school dicht of enkel zichtbaar is.
+  function isToetsVan(x, naam) { return x.split(/[:+]/)[0].toUpperCase() === String(naam).toUpperCase(); }
+  function toetsLeerlingen(naam) {
+    return openToetsen().filter(function (x) { return x.indexOf("+") !== -1 && isToetsVan(x, naam); })
+      .map(function (x) { return x.slice(x.indexOf("+") + 1).trim(); });
+  }
+  function zetToetsLeerling(naam, leerling, aan) {
+    var sleutel = String(leerling).toLowerCase();
+    var lijst = openToetsen().filter(function (x) {
+      return !(x.indexOf("+") !== -1 && isToetsVan(x, naam) && x.slice(x.indexOf("+") + 1).trim().toLowerCase() === sleutel);
+    });
+    if (aan) lijst.push(naam + "+" + leerling);
+    model.instellingen.toetsen = lijst.join(",");
   }
   // De stand van een toets voor deze school: "dicht", "bekijken" (zichtbaar,
   // maar niets in te vullen of in te dienen) of "open". In de instelling
@@ -302,6 +317,7 @@
   function toetsStand(naam) {
     var stand = "dicht";
     openToetsen().forEach(function (x) {
+      if (x.indexOf("+") !== -1) return;
       var delen = x.split(":");
       if (delen[0].toUpperCase() !== String(naam).toUpperCase()) return;
       stand = (delen[1] || "").toLowerCase() === "bekijken" ? "bekijken" : "open";
@@ -310,7 +326,8 @@
   }
   function toetsOpen(naam) { return toetsStand(naam) === "open"; }
   function zetToets(naam, stand) {
-    var lijst = openToetsen().filter(function (x) { return x.split(":")[0].toUpperCase() !== String(naam).toUpperCase(); });
+    // De leerlingen die de toets al mogen invullen, blijven staan.
+    var lijst = openToetsen().filter(function (x) { return x.indexOf("+") !== -1 || !isToetsVan(x, naam); });
     if (stand === "open") lijst.push(naam);
     else if (stand === "bekijken") lijst.push(naam + ":bekijken");
     model.instellingen.toetsen = lijst.join(",");
@@ -334,9 +351,22 @@
         '<option value="bekijken"' + (stand === "bekijken" ? " selected" : "") + ">zichtbaar: de leerlingen kunnen de toets bekijken, maar nog niet invullen</option>" +
         '<option value="open"' + (stand === "open" ? " selected" : "") + ">open: de leerlingen maken de toets (enkel de toets is zichtbaar)</option>" +
         "</select></label>";
+      // Per leerling: wie de toets al mag invullen (bv. een inhaaltoets),
+      // terwijl ze voor de rest van de school dicht of enkel zichtbaar is.
+      if (stand !== "open" && !scriptOud) {
+        var wie = toetsLeerlingen(t.naam).map(function (n) { return n.toLowerCase(); });
+        var namen = model.klas.filter(function (l) { return l.naam && !l.weg; }).map(function (l) { return l.naam; });
+        html += '<div class="beheer-veld toets-leerlingen"><span class="beheer-label">Deze leerlingen mogen ' + esc(t.naam) + " al invullen</span>";
+        html += namen.length ? namen.map(function (n) {
+          return '<label class="toets-leerling"><input type="checkbox" data-role="toets-leerling" data-naam="' + esc(t.naam) +
+            '" data-leerling="' + esc(n) + '"' + (wie.indexOf(n.toLowerCase()) !== -1 ? " checked" : "") + "> " + esc(n) + "</label>";
+        }).join("") : '<span class="beheer-nog">Nog geen leerlingen.</span>';
+        html += "</div>";
+      }
     });
     html += '<span class="beheer-uitleg">Een toets staat standaard dicht. Met <em>zichtbaar</em> kunnen de leerlingen de documenten en de opgave al inkijken, ' +
       "naast hun gewone dossier. Zet ze open als de toets begint, en daarna weer dicht. " +
+      "Moet één leerling de toets later of vroeger maken? Vink die leerling dan aan. " +
       "Dat geldt enkel voor deze school. Het werk en de inzendingen van de leerlingen blijven altijd bewaard. " +
       "Vergeet niet onderaan op <em>Bewaren</em> te klikken.</span></div>";
     return html;
@@ -587,6 +617,7 @@
         if (!opBeheerpagina()) return;
         var t = e.target;
         if (t.dataset && t.dataset.role === "beheer-school") { wisselSchool(t.value); return; }
+        if (t.dataset && t.dataset.role === "toets-leerling") { zetToetsLeerling(t.dataset.naam, t.dataset.leerling, t.checked); herteken(); return; }
         if (t.dataset && t.dataset.role === "toets") { zetToets(t.dataset.naam, t.value); herteken(); return; }
         if (t.tagName === "SELECT" && t.dataset && t.dataset.role === "inst") {
           model.instellingen[t.dataset.sleutel] = t.value;

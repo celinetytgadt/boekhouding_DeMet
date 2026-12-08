@@ -842,6 +842,16 @@ function vinkIn(venster, naam) {
   check("zichtbaar: TJZ1 krijgt nog geen taak", ![...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
   check("zichtbaar: de keuze blijft staan na hertekenen",
     w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]').value === "bekijken");
+  const vinkLotte = () => w4.document.querySelector('input[data-role="toets-leerling"][data-naam="TJZ1"][data-leerling="Lotte V."]');
+  check("zichtbaar: per leerling een vinkje 'mag al invullen'", !!vinkLotte() && !vinkLotte().checked);
+  vinkLotte().checked = true;
+  vinkLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 20));
+  check("Lotte aangevinkt: blijft staan en TJZ1 krijgt een taak", vinkLotte().checked &&
+    [...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
+  vinkLotte().checked = false;
+  vinkLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 20));
   const toetsKeuze2 = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
   toetsKeuze2.value = "open";
   toetsKeuze2.dispatchEvent(new w4.Event("change", { bubbles: true }));
@@ -1410,6 +1420,18 @@ function vinkIn(venster, naam) {
   const vZ = wz.document.querySelector(".koppeling-overlay");
   check("TJZ1 staat niet in het indienvenster", !!vZ && ![...vZ.querySelectorAll("[data-cat]")].some((x) => x.dataset.cat === "TJZ1"));
   if (vZ) vZ.remove();
+  // Per leerling: Lotte mag al invullen, de rest van de school enkel bekijken.
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1:bekijken,TJZ1+Lotte V.");
+  omgeving.vergeetInstellingen_();
+  const domP = await start(APP, "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  check("Lotte apart opengezet: toetsmodus en invulbaar", domP.window.document.body.classList.contains("toets-modus") &&
+    !domP.window.document.querySelector("fieldset.alleen-lezen"));
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1:bekijken,TJZ1+Youssef B.");
+  omgeving.vergeetInstellingen_();
+  const domP2 = await start(APP, "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  check("Youssef apart opengezet: Lotte kan nog enkel bekijken", !domP2.window.document.body.classList.contains("toets-modus"));
   sheets.Instellingen.zet(rijToets + 1, 2, "");
   omgeving.vergeetInstellingen_();
 
