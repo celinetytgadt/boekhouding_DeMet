@@ -2044,6 +2044,25 @@ table.relatie-overzicht.controle-relatie-lijnen th:last-child, table.relatie-ove
   border-radius: 4px;
 }
 .beheer-melding.fout { color: #a61e1e; }
+/* Een toets die enkel te bekijken is: melding bovenaan, schema uitgegrijsd. */
+.toets-alleen-lezen-melding {
+  margin: 0 0 16px 0;
+  padding: 12px 16px;
+  border-left: 5px solid #c98a00;
+  background: #fff6e0;
+  border-radius: 4px;
+  font-weight: 600;
+}
+fieldset.alleen-lezen { border: 0; margin: 0; padding: 0; min-width: 0; opacity: 0.6; }
+fieldset.alleen-lezen button { cursor: not-allowed; }
+.toets-leerlingen { margin-top: -6px; }
+.toets-leerling { display: inline-block; margin: 2px 16px 2px 0; font-weight: normal; white-space: nowrap; }
+.nav-toets-stand {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--kleur-tekst-zacht);
+  margin-left: 4px;
+}
 
 /* Toetsmodus: staat er een toets open voor de school, dan ziet de leerling
    enkel de toets. Voortgang, T-rekeningen, cursus en dossierwissel gaan weg. */
