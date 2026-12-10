@@ -834,23 +834,23 @@ function vinkIn(venster, naam) {
   zetInst("cursusUrl", "https://cursus.example/boekhouden");
   const toetsKeuze = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
   check("Beheer: TJZ1 staat standaard dicht", !!toetsKeuze && toetsKeuze.value === "dicht" && !toetsKeuze.disabled);
-  check("Beheer: drie standen (dicht, zichtbaar, open)",
-    [...toetsKeuze.options].map((o) => o.value).join(",") === "dicht,bekijken,open");
+  check("Beheer: vier standen (dicht, maken, bekijken, remediëren)",
+    [...toetsKeuze.options].map((o) => o.value).join(",") === "dicht,open,bekijken,remedieren");
   toetsKeuze.value = "bekijken";
   toetsKeuze.dispatchEvent(new w4.Event("change", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 20));
   check("zichtbaar: TJZ1 krijgt nog geen taak", ![...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
   check("zichtbaar: de keuze blijft staan na hertekenen",
     w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]').value === "bekijken");
-  const vinkLotte = () => w4.document.querySelector('input[data-role="toets-leerling"][data-naam="TJZ1"][data-leerling="Lotte V."]');
-  check("zichtbaar: per leerling een vinkje 'mag al invullen'", !!vinkLotte() && !vinkLotte().checked);
-  vinkLotte().checked = true;
-  vinkLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
+  const kiesLotte = () => w4.document.querySelector('select[data-role="toets-leerling"][data-naam="TJZ1"][data-leerling="Lotte V."]');
+  check("per leerling een keuzelijst, standaard 'zoals de klas'", !!kiesLotte() && kiesLotte().value === "");
+  kiesLotte().value = "remedieren";
+  kiesLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 20));
-  check("Lotte aangevinkt: blijft staan en TJZ1 krijgt een taak", vinkLotte().checked &&
+  check("Lotte op remediëren: blijft staan en TJZ1 krijgt een taak", kiesLotte().value === "remedieren" &&
     [...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
-  vinkLotte().checked = false;
-  vinkLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
+  kiesLotte().value = "";
+  kiesLotte().dispatchEvent(new w4.Event("change", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 20));
   const toetsKeuze2 = w4.document.querySelector('select[data-role="toets"][data-naam="TJZ1"]');
   toetsKeuze2.value = "open";
@@ -1407,7 +1407,7 @@ function vinkIn(venster, naam) {
   await new Promise((r) => setTimeout(r, 30));
   check("het document is te zien", !!wz.document.querySelector('img[src="documenten/tjz1/TJZ1-02.png"]'));
   check("melding: bekijken, maar nog niet invullen",
-    /bekijken, maar nog niet invullen/.test((wz.document.querySelector(".toets-alleen-lezen-melding") || {}).textContent || ""));
+    /bekijken, maar niet aanpassen/.test((wz.document.querySelector(".toets-alleen-lezen-melding") || {}).textContent || ""));
   const fsZ = wz.document.querySelector("fieldset.alleen-lezen");
   check("het redeneerschema staat uit", !!fsZ && fsZ.disabled && !!fsZ.querySelector('[data-field="bedrag"]'));
   const voorZ = JSON.stringify(wz.APP.getState().boekingen["TJZ1-02"] || null);
@@ -1427,6 +1427,33 @@ function vinkIn(venster, naam) {
   await new Promise((r) => setTimeout(r, 150));
   check("Lotte apart opengezet: toetsmodus en invulbaar", domP.window.document.body.classList.contains("toets-modus") &&
     !domP.window.document.querySelector("fieldset.alleen-lezen"));
+  // Remediëren: de klas maakt de toets nog, Lotte verbetert ze naast haar dossier.
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1,TJZ1+Lotte V.:remedieren");
+  omgeving.vergeetInstellingen_();
+  const domRm = await start(APP, "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  const dRm = domRm.window.document;
+  check("remediëren: geen toetsmodus, dossier en toets in het menu", !dRm.body.classList.contains("toets-modus") &&
+    !!dRm.querySelector('.nav-top-item[data-page-type="start"]') && !!dRm.querySelector('.nav-link[data-page-ref="TJZ1-01"]'));
+  check("remediëren: het menu zegt 'remediëren'", /remediëren/.test(dRm.getElementById("nav-links").textContent));
+  [...dRm.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-01").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("remediëren: de toets is aan te passen", !dRm.querySelector("fieldset.alleen-lezen") && !!dRm.querySelector('[data-scope="TJZ1-01"][data-field="bedrag"]'));
+  dRm.getElementById("btn-indienen").click();
+  await new Promise((r) => setTimeout(r, 30));
+  const vRm = dRm.querySelector(".koppeling-overlay");
+  const catsRm = [...new Set([...vRm.querySelectorAll("[data-cat]")].map((x) => x.dataset.cat))];
+  check("remediëren: indienen met dossier én TJZ1", catsRm.indexOf("TJZ1") !== -1 && catsRm.indexOf("Aankopen") !== -1, catsRm);
+  vRm.remove();
+  // Bekijken voor Lotte terwijl de klas de toets maakt.
+  sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1,TJZ1+Lotte V.:bekijken");
+  omgeving.vergeetInstellingen_();
+  const domTb = await start(APP, "index.html", vooraf);
+  await new Promise((r) => setTimeout(r, 150));
+  const dTb = domTb.window.document;
+  [...dTb.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-01").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("Lotte op bekijken: dossier zichtbaar, toets niet aan te passen", !dTb.body.classList.contains("toets-modus") && !!dTb.querySelector("fieldset.alleen-lezen"));
   sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1:bekijken,TJZ1+Youssef B.");
   omgeving.vergeetInstellingen_();
   const domP2 = await start(APP, "index.html", vooraf);

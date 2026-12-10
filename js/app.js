@@ -162,36 +162,50 @@
     return String(w || "").split(/[,;]+/).map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
   }
 
-  // De stand van een toets voor deze school: "dicht", "bekijken" of "open".
-  // "TJZ1" in de instelling = open, "TJZ1:bekijken" = enkel te bekijken: de
-  // leerling ziet de documenten en de opgave, maar kan nog niets invullen.
+  // De stand van een toets voor deze leerling (zie Beheer):
+  //   dicht       niet te zien
+  //   open        maken: enkel de toets is te zien (toetsmodus)
+  //   bekijken    dossier + toets te zien, toets niet aan te passen
+  //   remedieren  dossier + toets te zien, toets aan te passen en in te dienen
+  // "TJZ1" / "TJZ1:bekijken" / "TJZ1:remedieren" geldt voor de school,
+  // "TJZ1+Mila:remedieren" voor één leerling ("TJZ1+Mila" = open).
+  function leesToetsStand(x) {
+    return x === "BEKIJKEN" ? "bekijken" : x === "REMEDIEREN" ? "remedieren" : x === "DICHT" ? "dicht" : "open";
+  }
   function toetsStand(t) {
     if (!t) return "dicht";
-    var stand = "dicht";
+    var school = "dicht", eigen = null;
     var naam = String(t.naam).toUpperCase();
     var ik = normaliseerNaam(state && state.student);
     openToetsen().forEach(function (x) {
-      // "TJZ1+Mila": deze leerling mag de toets al invullen.
       var plus = x.indexOf("+");
       if (plus !== -1) {
-        if (x.slice(0, plus) === naam && ik && normaliseerNaam(x.slice(plus + 1)) === ik) stand = "open";
+        if (x.slice(0, plus) !== naam || !ik) return;
+        var rest = x.slice(plus + 1), dp = rest.lastIndexOf(":");
+        var wie = dp === -1 ? rest : rest.slice(0, dp);
+        if (normaliseerNaam(wie) === ik) eigen = dp === -1 ? "open" : leesToetsStand(rest.slice(dp + 1));
         return;
       }
       var delen = x.split(":");
-      if (delen[0] !== naam || stand === "open") return;
-      stand = delen[1] === "BEKIJKEN" ? "bekijken" : "open";
+      if (delen[0] === naam) school = leesToetsStand(delen[1]);
     });
-    return stand;
+    return eigen || school;
+  }
+  function htmlToetsStandLabel(t) {
+    var s = toetsStand(t);
+    if (s === "bekijken") return ' <span class="nav-toets-stand">bekijken</span>';
+    if (s === "remedieren") return ' <span class="nav-toets-stand">remediëren</span>';
+    return "";
   }
   function toetsZichtbaar(t) { return toetsStand(t) !== "dicht"; }
-  function toetsInvulbaar(t) { return toetsStand(t) === "open"; }
+  function toetsInvulbaar(t) { var s = toetsStand(t); return s === "open" || s === "remedieren"; }
 
   // Staat er een toets open voor deze school, dan is de app in toetsmodus:
   // de leerling ziet enkel de toets (menu, pagina's en indienen). De rest
   // van het dossier komt terug zodra de vakexpert de toets dichtzet.
-  // Een toets die enkel te bekijken is, zet de app niet in toetsmodus: ze
-  // staat dan gewoon onderaan in het menu, naast het dossier.
-  function toetsModus() { return TOETS_LIJST.some(toetsInvulbaar); }
+  // Bekijken en remediëren zetten de app niet in toetsmodus: de toets staat
+  // dan gewoon onderaan in het menu, naast het dossier.
+  function toetsModus() { return TOETS_LIJST.some(function (t) { return toetsStand(t) === "open"; }); }
   window.toetsModus = toetsModus;
 
   // Voor koppeling.js: welke toetsen mag deze leerling indienen?
@@ -1158,7 +1172,7 @@
     // Enkel te bekijken: alle velden en knoppen staan uit (fieldset disabled).
     var alleenLezen = !!toets && !toetsInvulbaar(toets);
     if (alleenLezen) {
-      html += '<div class="toets-alleen-lezen-melding">Je kunt deze toets al bekijken, maar nog niet invullen of indienen.</div>';
+      html += '<div class="toets-alleen-lezen-melding">Je kunt deze toets bekijken, maar niet aanpassen of indienen.</div>';
     }
     html += htmlFeedbackBlok(ref);
 
@@ -2437,7 +2451,7 @@
       var items = OPDRACHTEN.filter(function (o) { return o.toets === t.naam; });
       if (!items.length) return;
       html += '<div class="nav-categorie nav-toets">' + escapeAttr(t.naam) +
-        (toetsInvulbaar(t) ? "" : ' <span class="nav-toets-stand">bekijken</span>') + "</div>";
+        htmlToetsStandLabel(t) + "</div>";
       var groep = null;
       items.forEach(function (o) {
         if (o.groep && o.groep !== groep) {

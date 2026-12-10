@@ -853,8 +853,9 @@
     // eigen categorie, achteraan. Een toets voor een andere school verschijnt
     // hier niet, en dus ook niet als kolom in het tabblad Klas.
     var toetsen = typeof window.zichtbareToetsen === "function" ? window.zichtbareToetsen() : [];
-    // Toetsmodus: enkel de toets kan ingediend worden.
-    if (toetsen.length) lijst = [];
+    // Toetsmodus (maken): enkel de toets kan ingediend worden. Bij
+    // remediëren komt de toets gewoon bij de rest van het dossier.
+    if (toetsen.length && typeof window.toetsModus === "function" && window.toetsModus()) lijst = [];
     toetsen.forEach(function (naam) {
       var items = OPDRACHTEN.filter(function (o) { return o.toets === naam; });
       if (!items.length) return;
