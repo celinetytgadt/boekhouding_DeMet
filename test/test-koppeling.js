@@ -1394,11 +1394,22 @@ function vinkIn(venster, naam) {
   omgeving.vergeetInstellingen_();
 
   console.log("\n31. Toets TJZ1 zichtbaar: bekijken mag, invullen en indienen niet");
+  // De vakexpert kijkt de toets na in de Sheet en geeft de feedback vrij.
+  inz.zet(rijVan("TJZ1-01"), 7, "Te remediëren");
+  inz.zet(rijVan("TJZ1-01"), 8, "Kijk de btw-rekening nog eens na.");
+  inz.zet(rijVan("TJZ1-01"), 9, true);
   sheets.Instellingen.zet(rijToets + 1, 2, "TJZ1:bekijken");
   omgeving.vergeetInstellingen_();
   const domZ = await start(APP, "index.html", vooraf);
   await new Promise((r) => setTimeout(r, 150));
   const wz = domZ.window;
+  check("de feedback op de toets komt binnen", wz.feedbackVoor("TJZ1-01").some((f) => /btw-rekening/.test(f.feedback)),
+    wz.feedbackVoor("TJZ1-01"));
+  [...wz.document.querySelectorAll(".nav-link")].find((n) => n.dataset.pageRef === "TJZ1-01").click();
+  await new Promise((r) => setTimeout(r, 30));
+  check("en staat bovenaan het toetsstuk", /btw-rekening/.test((wz.document.querySelector(".feedback-blok") || {}).textContent || ""));
+  check("het menu kleurt het stuk volgens de feedback",
+    !!wz.document.querySelector('.nav-link[data-page-ref="TJZ1-01"] .status-bolletje.oordeel-te-remedi-ren'));
   const koppenZ = navKoppen(wz);
   check("geen toetsmodus: het dossier blijft in het menu", !wz.document.body.classList.contains("toets-modus") &&
     [...wz.document.querySelectorAll(".nav-top-item")].some((n) => n.dataset.pageType === "start"), koppenZ);

@@ -1337,7 +1337,14 @@
   function refVanDitDossier(ref) {
     ref = String(ref || "");
     if (REF_PREFIX) return ref.indexOf(REF_PREFIX) === 0 ? ref.slice(REF_PREFIX.length) : null;
+    // Een stuk van dit dossier zelf, zoals de toets (TJZ1-01), hoort er altijd
+    // bij, ook al lijkt de ref op die van een ander dossier (NOOR-AK01).
+    if (isEigenRef(ref)) return ref;
     return /^[A-Z][A-Z0-9]*-/.test(ref) ? null : ref;
+  }
+
+  function isEigenRef(ref) {
+    return typeof OPDRACHTEN !== "undefined" && OPDRACHTEN.some(function (o) { return o.ref === ref; });
   }
 
   // Hoeveel feedbackronden er in totaal zijn (niet: hoeveel verrichtingen).
