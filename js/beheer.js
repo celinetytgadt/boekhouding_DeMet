@@ -35,7 +35,10 @@
   var ontgrendeld = false;
   var expertcode = "";
   var bezig = false;
-  var melding = null;     // { soort: "ok" | "fout" | "info", tekst: "…" (platte tekst) }
+  var melding = null;
+  // De knop "Testmail sturen": bezig, en wat er terugkwam ({ soort, tekst }).
+  var testBezig = false;
+  var testMelding = null;     // { soort: "ok" | "fout" | "info", tekst: "…" (platte tekst) }
 
   // Het element waarop de luisteraars al liggen. app.js bouwt de pagina bij
   // elke wijziging opnieuw op, maar hergebruikt daarvoor altijd hetzelfde
@@ -46,7 +49,7 @@
   // Wat er in de velden staat. Bewust apart van het scherm: app.js bouwt de
   // pagina soms opnieuw op (bv. als er intussen feedback binnenkomt), en dan
   // mag er niets ingetikts verloren gaan.
-  var model = { instellingen: {}, taken: [], klas: [] };
+  var model = { instellingen: {}, taken: [], klas: [], mail: "" };
 
   // Voor welke school een antwoord van de server bedoeld was.
   function huidigeVestiging() { return school; }
@@ -82,7 +85,7 @@
     expertcode = "";
     bezig = false;
     melding = null;
-    model = { instellingen: {}, taken: [], klas: [] };
+    model = { instellingen: {}, taken: [], klas: [], mail: "" };
     herteken();
   }
 
@@ -425,6 +428,73 @@
       "</div>";
   }
 
+  /* ======================================================================
+     Melding bij indienen
+     ====================================================================== */
+
+  // Wat er in het veld staat, gesplitst in geldige en ongeldige adressen.
+  // Komma, puntkomma of spatie ertussen. Dezelfde regel als op de server.
+  function mailAdressen(tekst) {
+    var goed = [], fout = [];
+    String(tekst || "").split(/[\s,;]+/).forEach(function (a) {
+      a = a.trim();
+      if (!a) return;
+      if (/^[^@\s<>()"]+@[^@\s<>()"]+\.[^@\s<>()"]+$/.test(a)) goed.push(a); else fout.push(a);
+    });
+    return { goed: goed, fout: fout };
+  }
+
+  function htmlMail() {
+    var m = testMelding ? '<p class="beheer-melding beheer-' + testMelding.soort + '">' + esc(testMelding.tekst) + "</p>" : "";
+    return '<div class="paneel">' +
+      "<h2>Melding bij indienen</h2>" +
+      '<label class="beheer-veld"><span class="beheer-label">E-mailadres voor de melding</span>' +
+      '<input type="text" data-role="mail" value="' + esc(model.mail || "") + '" placeholder="bv. naam@school.be" ' +
+      'autocomplete="email" inputmode="email">' +
+      '<span class="beheer-uitleg">Telkens een leerling van ' + esc(schoolLabel()) + " op <em>Indienen</em> klikt, " +
+      "krijg je een korte mail: wie, wanneer en welke categorieën. Meer dan één adres? Zet er een komma tussen. " +
+      "Leeg = geen mail. Klik daarna onderaan op <em>Bewaren</em>.</span></label>" +
+      '<p class="beheer-rij"><button type="button" data-role="testmail"' + (testBezig || bezig ? " disabled" : "") + ">" +
+      (testBezig ? "Bezig met versturen…" : "Testmail sturen") + "</button></p>" + m +
+      "</div>";
+  }
+
+  function stuurTestmail() {
+    var a = api();
+    if (!a || testBezig || !ontgrendeld || !school) return;
+    var adr = mailAdressen(model.mail);
+    if (adr.fout.length) { testMelding = { soort: "fout", tekst: "Dit is geen geldig e-mailadres: " + adr.fout.join(", ") }; herteken(); return; }
+    if (!adr.goed.length) { testMelding = { soort: "fout", tekst: "Vul eerst een e-mailadres in." }; herteken(); return; }
+    var voorVestiging = school;
+    testBezig = true;
+    testMelding = { soort: "info", tekst: "Bezig met versturen…" };
+    herteken();
+    a.stuurVoor(voorVestiging, {
+      actie: "beheerTestmail",
+      sleutel: a.sleutelVoor(voorVestiging),
+      expertcode: expertcode,
+      adres: adr.goed.join(","),
+    })
+      .then(function (r) {
+        testBezig = false;
+        if (school !== voorVestiging) { herteken(); return; }
+        if (r && r.ok) {
+          testMelding = { soort: "ok", tekst: "Testmail verstuurd naar " + (r.adressen || adr.goed).join(", ") + ". Kijk ook even in je map met ongewenste mail." };
+        } else if (r && r.fout === "onbekende actie") {
+          testMelding = { soort: "fout", tekst: "Het script in de Google Sheet kent de mail nog niet. Plak de nieuwe Code.gs en maak een nieuwe implementatie." };
+        } else {
+          testMelding = { soort: "fout", tekst: r && r.uitleg ? r.uitleg : "De testmail kon niet vertrekken" + (r && r.fout ? " (melding van de server: " + r.fout + ")" : "") + "." };
+        }
+        herteken();
+      })
+      .catch(function (err) {
+        testBezig = false;
+        console.error(err);
+        testMelding = { soort: "fout", tekst: a.foutUitleg(err) };
+        herteken();
+      });
+  }
+
   function htmlOpen() {
     return '<h1 class="pagina-titel">Beheer</h1>' +
       '<p class="pagina-subtitel">' + esc(schoolLabel()) +
@@ -432,7 +502,7 @@
       '<div class="paneel">' + htmlSchoolKeuze() +
       '<p class="keuze-nota">Een andere school kiezen zet dit tabblad op slot; je geeft dan de expertcode van die vestiging in. ' +
       "Wat niet bewaard is, gaat verloren.</p></div>" +
-      htmlToetsen() + htmlOefendossier() + htmlKlas() + htmlTaken() + htmlTeksten() +
+      htmlToetsen() + htmlOefendossier() + htmlKlas() + htmlTaken() + htmlTeksten() + htmlMail() +
       '<div class="paneel beheer-voet">' +
       '<button type="button" class="btn-primair" data-role="bewaren"' + (bezig ? " disabled" : "") + ">" +
       (bezig ? "Bezig met bewaren…" : "Bewaren") + "</button> " +
@@ -472,6 +542,7 @@
         }
         expertcode = code;
         ontgrendeld = true;
+        melding = null;      // "Even geduld…" hoort niet meer te blijven staan
         neemOver(r);
         herteken();
       })
@@ -485,6 +556,8 @@
   }
 
   function neemOver(r) {
+    model.mail = r.meldingMail || "";
+    testMelding = null;
     model.instellingen = r.instellingen || {};
     model.taken = (r.taken || []).map(function (t) {
       return { categorie: t.categorie, link: t.link || "", opmerking: t.opmerking || "" };
@@ -498,8 +571,15 @@
     var a = api();
     if (!a || bezig) return;                 // één keer tegelijk, nooit meer
     if (!ontgrendeld || !school) return;
-    bezig = true;
     var voor = huidigeVestiging();
+    var foutMail = mailAdressen(model.mail).fout;
+    if (foutMail.length) {
+      zegFout("Niet bewaard: dit is geen geldig e-mailadres bij Melding bij indienen: " + foutMail.join(", "));
+      herteken();
+      return;
+    }
+    bezig = true;
+    testMelding = null;     // de melding van de testmail hoort niet meer bij wat nu gebeurt
     zegBezig("Bezig met bewaren…");
     herteken();
 
@@ -516,7 +596,7 @@
       actie: "beheerBewaren",
       sleutel: a.sleutelVoor(voor),
       expertcode: expertcode,
-      instellingen: model.instellingen,
+      instellingen: Object.assign({}, model.instellingen, { meldingMail: mailAdressen(model.mail).goed.join(", ") }),
       taken: taken,
       klas: klas,
     })
@@ -601,6 +681,7 @@
     for (var i = 0; i < taken.length; i++) {
       if (String(links[taken[i].categorie] || "") !== String(taken[i].link || "")) return false;
     }
+    if (String(r.meldingMail || "") !== mailAdressen(model.mail).goed.join(", ")) return false;
     var inst = r.instellingen || {};
     var sleutels = Object.keys(model.instellingen);
     for (var j = 0; j < sleutels.length; j++) {
@@ -642,6 +723,7 @@
         var t = e.target;
         var rol = t.dataset && t.dataset.role;
         if (rol === "expertcode") { expertcode = t.value; return; }
+        if (rol === "mail") { model.mail = t.value; return; }
         if (rol === "inst") { model.instellingen[t.dataset.sleutel] = t.value; return; }
         if (rol === "taak") { taakVoor(t.dataset.cat).link = t.value; return; }
         if (rol === "klas-naam") { model.klas[+t.dataset.i].naam = t.value; return; }
@@ -711,6 +793,7 @@
           herteken();
           return;
         }
+        if (rol === "testmail") { stuurTestmail(); return; }
         if (rol === "bewaren") { bewaar(); return; }
         if (rol === "opnieuw") { ontgrendel(expertcode); return; }
       });

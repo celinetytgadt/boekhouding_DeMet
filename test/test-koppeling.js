@@ -182,6 +182,8 @@ let laatsteAlert = "";
 let antwoordPrompt = "";   // wat de "leerkracht" in een prompt tikt
 let antwoordKnop = "YES";  // welke knop ze in een ja/nee-venster kiest
 
+const mails = [];          // wat het script via MailApp verstuurde
+let mailKapot = false;     // nagebootst: nog geen toestemming voor mail
 const omgeving = {
   console,
   JSON, Date, Math, String, Number, Object, Array, Error, isNaN, parseInt, parseFloat,
@@ -211,6 +213,10 @@ const omgeving = {
   DriveApp: { getRootFolder: () => root, getFolderById: (id) => { registreer(root); if (!alleMappen[id]) throw new Error("weg"); return alleMappen[id]; } },
   MimeType: { PLAIN_TEXT: "text/plain" },
   Session: { getScriptTimeZone: () => "Europe/Brussels" },
+  MailApp: {
+    getRemainingDailyQuota: () => 100,
+    sendEmail: (m) => { if (mailKapot) throw new Error("Exception: You do not have permission to call MailApp.sendEmail"); mails.push(m); },
+  },
   Utilities: {
     formatDate: (d, tz, pat) => {
       const p = (n) => String(n).padStart(2, "0");
@@ -858,8 +864,37 @@ function vinkIn(venster, naam) {
   await new Promise((r) => setTimeout(r, 20));
   check("open: TJZ1 krijgt een taak", [...w4.document.querySelectorAll('[data-role="taak"]')].some((i) => i.dataset.cat === "TJZ1"));
 
+  // Mail bij indienen: eerst een ongeldig adres, dan de testmail.
+  const mailVeld = () => w4.document.querySelector('[data-role="mail"]');
+  check("Beheer: veld voor de mail bij indienen, nog leeg", !!mailVeld() && mailVeld().value === "");
+  mailVeld().value = "juf@school";
+  mailVeld().dispatchEvent(new w4.Event("input", { bubbles: true }));
+  w4.document.querySelector('[data-role="bewaren"]').click();
+  await new Promise((r) => setTimeout(r, 60));
+  check("ongeldig adres: niet bewaard", /geen geldig e-mailadres/.test(w4.document.querySelector(".beheer-melding").textContent));
+  mailVeld().value = "juf@school.be";
+  mailVeld().dispatchEvent(new w4.Event("input", { bubbles: true }));
+  mailKapot = true;
+  w4.document.querySelector('[data-role="testmail"]').click();
+  await new Promise((r) => setTimeout(r, 80));
+  check("testmail zonder toestemming: uitleg in beheer", /toestemmingMail/.test(w4.document.getElementById("pagina-inhoud").textContent));
+  mailKapot = false;
+  w4.document.querySelector('[data-role="testmail"]').click();
+  await new Promise((r) => setTimeout(r, 80));
+  check("testmail vanuit beheer", mails.length === 1 && mails[0].to === "juf@school.be" &&
+    /Testmail verstuurd naar juf@school\.be/.test(w4.document.getElementById("pagina-inhoud").textContent), mails);
+
   w4.document.querySelector('[data-role="bewaren"]').click();
   await new Promise((r) => setTimeout(r, 120));
+  check("mailadres bewaard in Instellingen", sheets.Instellingen.rijen.find((r) => r[0] === "meldingMail")[1] === "juf@school.be");
+  const instPubliek = await server("https://fake/exec?" + new URLSearchParams({ sleutel: "TEST", actie: "instellingen" })).then((r) => r.json());
+  check("mailadres niet zichtbaar voor leerlingen", !/juf@/.test(JSON.stringify(instPubliek)), instPubliek.instellingen);
+  mails.length = 0;
+  omgeving.stuurIndienMelding_(omgeving.schoolNaamMail_(), "Lotte V.", [
+    { ref: "AK01", categorie: "Aankopen" }, { ref: "AK02", categorie: "Aankopen" }, { ref: "VK01", categorie: "Verkopen" }], new Date());
+  check("melding bij indienen: per categorie de verrichtingen", mails.length === 1 && /Lotte V\. \(Leuven\)/.test(mails[0].body) &&
+    mails[0].body.indexOf("• Aankopen — 2 verrichtingen: AK01, AK02") !== -1 && mails[0].body.indexOf("• Verkopen — 1 verrichting: VK01") !== -1 &&
+    mails[0].subject === "Ingediend: Lotte V. – Aankopen, Verkopen", mails);
   const rijT = sheets.Instellingen.rijen.find((r) => r[0] === "toetsen");
   check("Beheer bewaart de open toets in Instellingen", rijT && rijT[1] === "TJZ1", rijT);
   // Terug dicht voor de rest van de test.
