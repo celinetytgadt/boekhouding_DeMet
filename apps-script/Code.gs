@@ -200,6 +200,8 @@ var INSTELLINGEN_UITLEG = [
     "Oefendossier Fietsatelier Noor tonen (ja of nee). ja = in MetWear staat een knop naar het oefendossier. nee = die knop is weg, en wie noor.html toch opent, krijgt te zien dat het oefendossier voor deze school niet openstaat."],
   ["toetsen", "",
     "De toetsen die nu openstaan voor de leerlingen van deze school, gescheiden door een komma (bv. TJZ1). Leeg = geen toets zichtbaar. Zet ze open of dicht in het tabblad Beheer van de app."],
+  ["meldingMail", "",
+    "E-mailadres dat een korte melding krijgt telkens een leerling van deze vestiging iets indient. Meerdere adressen: komma ertussen. Leeg = geen mail."],
 ];
 
 // Kolomnummers in Inzendingen (1-gebaseerd), zodat de rest leesbaar blijft.
@@ -296,6 +298,7 @@ function doPost(e) {
       if (!neemSlot()) return antwoord({ ok: false, fout: "te druk, probeer opnieuw" });
       return antwoord(bewaarBeheer_(data));
     }
+    if (data.actie === "beheerTestmail") return antwoord(stuurTestmail_(data));
 
     var check = controleerAanmelding(data.naam, data.code);
     if (!check.ok) return antwoord(check);
@@ -586,6 +589,13 @@ function verwerkInzending(data) {
     werkKlasoverzichtBij_();
   } catch (err2) {
     console.error("Klasoverzicht bijwerken mislukt: " + err2);
+  }
+
+  // De mail naar de leerkracht. Ook die mag de inzending niet tegenhouden.
+  try {
+    stuurIndienMelding_(schoolNaamMail_(), leerling, items, nu);
+  } catch (err3) {
+    console.error("Mail bij indienen mislukt: " + err3);
   }
 
   return { ok: true, aantal: rijen.length, inzending: inzendingId };
@@ -1722,6 +1732,7 @@ function haalBeheerOp_(code) {
     instellingen: publiekeInstellingen_(inst),
     taken: takenLezen_(),
     klas: klasLezen_(),
+    meldingMail: inst.meldingMail || "",
   };
 }
 
@@ -1767,6 +1778,7 @@ function bewaarBeheer_(data) {
         if (!sleutel || sleutel === "expertcode" || !bekend[sleutel]) continue;
         if (!Object.prototype.hasOwnProperty.call(data.instellingen, sleutel)) continue;
         var nieuweWaarde = String(data.instellingen[sleutel] || "");
+        if (sleutel === "meldingMail") nieuweWaarde = mailAdressen_(nieuweWaarde).join(", ");
         if (String(waardenI[i][1]) === nieuweWaarde) continue;
         waardenI[i][1] = nieuweWaarde;
         iets = true;
@@ -2193,3 +2205,124 @@ var SLEUTEL_NOOR = [
   ["NOOR-EINDBALANS","Financiële opbrengsten","","75"],
 ];
 // SLEUTEL_NOOR_EINDE
+
+/* ==========================================================================
+   Mail bij indienen
+   ==========================================================================
+   In het tabblad Beheer vult de vakexpert een e-mailadres in (instelling
+   meldingMail, per vestiging). Telkens een leerling op Indienen klikt, gaat
+   daar een korte mail naartoe: wie, wanneer en welke categorieën. Leeg =
+   geen mail. De mail vertrekt van het Google-account dat het script
+   implementeerde; MailApp kan enkel versturen, niet lezen.
+
+   Na het plakken van deze code één keer in Apps Script de functie
+   toestemmingMail uitvoeren (en toestemming geven), dan een nieuwe versie
+   implementeren. */
+
+// De geldige adressen uit wat er ingetikt is: komma, puntkomma of spatie
+// ertussen. Wat geen e-mailadres is, valt weg. Nooit meer dan tien.
+function mailAdressen_(tekst) {
+  var gezien = {};
+  return String(tekst || "").split(/[\s,;]+/)
+    .map(function (a) { return a.trim(); })
+    .filter(function (a) {
+      if (!/^[^@\s<>()"]+@[^@\s<>()"]+\.[^@\s<>()"]+$/.test(a)) return false;
+      var k = a.toLowerCase();
+      if (gezien[k]) return false;
+      gezien[k] = true;
+      return true;
+    })
+    .slice(0, 10);
+}
+
+function sheetLink_() {
+  try { return SpreadsheetApp.getActiveSpreadsheet().getUrl(); } catch (e) { return ""; }
+}
+
+// De ingediende verrichtingen per categorie, in de volgorde van de app.
+function itemsPerCategorie_(items) {
+  var per = {}, volgorde = [];
+  (items || []).forEach(function (it) {
+    var c = String(it.categorie || "").trim() || "(zonder categorie)";
+    if (!per[c]) { per[c] = []; volgorde.push(c); }
+    per[c].push(String(it.ref || "").trim());
+  });
+  return volgorde.map(function (c) { return { categorie: c, refs: per[c] }; });
+}
+
+/**
+ * Stuurt de melding van één inzending. Geeft terug wat er gebeurde
+ * ("verstuurd", "geen adres" of "quotum op"); een echte fout gooit ze door,
+ * verwerkInzending vangt die op zodat de inzending zelf nooit mislukt.
+ */
+function stuurIndienMelding_(schoolNaam, leerling, items, nu) {
+  var aan = mailAdressen_(instellingenLezen_().meldingMail);
+  if (!aan.length) return "geen adres";
+  if (MailApp.getRemainingDailyQuota() < 1) {
+    console.warn("Mail bij indienen: het dagquotum van Google is op.");
+    return "quotum op";
+  }
+  var groepen = itemsPerCategorie_(items);
+  var tijd = Utilities.formatDate(nu, Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
+  var regels = [
+    leerling + " (" + schoolNaam + ") diende in op " + tijd + ".",
+    "",
+  ];
+  groepen.forEach(function (g) {
+    regels.push("• " + g.categorie + " — " + g.refs.length + (g.refs.length === 1 ? " verrichting" : " verrichtingen") +
+      ": " + g.refs.join(", "));
+  });
+  var link = sheetLink_();
+  regels.push("", "Nakijken doe je in het tabblad Inzendingen van de Google Sheet" + (link ? ":\n" + link : "."));
+  regels.push("", "Deze mail komt van de boekhoudapp. Geen mails meer? Maak het e-mailadres leeg in het tabblad Beheer.");
+  MailApp.sendEmail({
+    to: aan.join(","),
+    subject: ("Ingediend: " + leerling + " – " + groepen.map(function (g) { return g.categorie; }).join(", ")).slice(0, 200),
+    body: regels.join("\n"),
+    name: "Boekhoudapp",
+  });
+  return "verstuurd";
+}
+
+/**
+ * Knop "Testmail sturen" in het tabblad Beheer: stuurt meteen een mail naar
+ * het adres dat in het veld staat (ook als het nog niet bewaard is). Zo
+ * weet de vakexpert of de mail aankomt en of Google de toestemming al gaf.
+ */
+function stuurTestmail_(data) {
+  var check = controleerExpert_(data && data.expertcode);
+  if (!check.ok) return check;
+  var aan = mailAdressen_(data.adres);
+  if (!aan.length) return { ok: false, fout: "adres", uitleg: "Vul eerst een geldig e-mailadres in." };
+  try {
+    MailApp.sendEmail({
+      to: aan.join(","),
+      subject: "Testmail van de boekhoudapp (" + schoolNaamMail_() + ")",
+      body: "Deze mail komt aan. Na het bewaren in het tabblad Beheer krijg je zo'n melding telkens een leerling van " +
+        schoolNaamMail_() + " iets indient.",
+      name: "Boekhoudapp",
+    });
+  } catch (err) {
+    console.error("Testmail mislukt: " + err);
+    return { ok: false, fout: String(err),
+      uitleg: "De mail kon niet vertrekken. Waarschijnlijk gaf Google het script nog geen toestemming om mail te sturen: " +
+        "open Apps Script, voer de functie toestemmingMail uit, geef toestemming en maak een nieuwe implementatie. " +
+        "(Melding van Google: " + String(err).slice(0, 200) + ")" };
+  }
+  return { ok: true, adressen: aan };
+}
+
+/**
+ * Eén keer uitvoeren in de editor van Apps Script (Uitvoeren → toestemmingMail):
+ * Google vraagt dan toestemming om mail te versturen. Daarna een nieuwe
+ * versie implementeren, anders kan de web-app nog geen mail sturen.
+ */
+function toestemmingMail() {
+  var over = MailApp.getRemainingDailyQuota();
+  console.log("Toestemming voor mail is in orde. Vandaag kunnen er nog " + over + " mails vertrekken.");
+}
+
+// De naam van de vestiging voor in de mail.
+function schoolNaamMail_() {
+  return ({ LEU: "Leuven", SKW: "Katelijne", TW: "Tielt-Winge" })[VESTIGING] || VESTIGING;
+}

@@ -435,6 +435,20 @@ De open vragen bij Klanten & leveranciers kijk je altijd zelf na.
 
 ---
 
+### Mail bij indienen
+
+In het tabblad Beheer vul je onder *Melding bij indienen* een e-mailadres in
+(per vestiging; meer adressen met een komma ertussen). Telkens een leerling
+op Indienen klikt, krijg je een korte mail: wie, wanneer en welke
+categorieën, met de verrichtingen erbij. Leeg = geen mail.
+
+De eerste keer: plak de nieuwe `Code.gs`, kies in de editor de functie
+`toestemmingMail`, klik **Uitvoeren** en geef toestemming ("E-mail verzenden
+als jij"). Implementeer daarna een nieuwe versie. Met de knop *Testmail
+sturen* in Beheer controleer je of het werkt. Google laat per dag een
+beperkt aantal mails toe (100 met een gewoon account, 1500 met een
+schoolaccount); is dat op, dan komt de inzending gewoon binnen, zonder mail.
+
 ## Deel 4 — Praktische zaken
 
 ### Werk terugzetten
